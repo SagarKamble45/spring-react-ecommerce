@@ -65,7 +65,7 @@ public class OrderServiceImpl implements OrderService {
         order.setEmail(emailId);
         order.setOrderDate(LocalDate.now());
         order.setTotalAmount(userCart.getTotalPrice());
-        order.setOrderStatus("Order Accepted !");
+        order.setOrderStatus(OrderStatus.ORDER_ACCEPTED);
 
         Payment payment = new Payment(paymentMethod, pgPaymentId, pgStatus, pgResponseMessage, pgName);
         payment.setOrder(order);
@@ -88,6 +88,7 @@ public class OrderServiceImpl implements OrderService {
             orderItem.setDiscount(cartItem.getDiscount());
             orderItem.setOrderedProductPrice(cartItem.getProductPrice());
             orderItem.setOrder(savedOrder);
+            orderItem.setFulfillmentStatus(OrderStatus.PENDING);
             orderItems.add(orderItem);
         }
 
@@ -144,12 +145,23 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public OrderDTO updateOrder( Long orderId, String status) {
-        Order order = orderRepository.findById(orderId).orElseThrow(()-> new ResourceNotFoundException("Order","orderId",orderId));
-        order.setOrderStatus(status);
-        orderRepository.save(order);
+    public OrderDTO updateOrder(Long orderId, OrderStatus status) {
 
-        return modelMapper.map(order, OrderDTO.class);
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Order",
+                                "orderId",
+                                orderId
+                        )
+                );
+
+        // Update the overall customer order status.
+        order.setOrderStatus(status);
+
+        Order updatedOrder = orderRepository.save(order);
+
+        return modelMapper.map(updatedOrder, OrderDTO.class);
     }
 
     @Override

@@ -29,6 +29,10 @@ public class OrderItem {
     private double discount;
     private double orderedProductPrice;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "fulfillment_status", nullable = false)
+    private OrderStatus fulfillmentStatus = OrderStatus.PENDING;
+
 
 }
 

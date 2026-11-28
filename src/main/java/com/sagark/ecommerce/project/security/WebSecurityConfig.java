@@ -29,6 +29,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -84,7 +85,8 @@ public class WebSecurityConfig {
                                .requestMatchers("/api/public/**").permitAll()
                                .requestMatchers("/api/test/**").permitAll()
                                .requestMatchers("/images/**").permitAll()
-                               .requestMatchers("/api/admin/**").hasRole("ADMIN")  // only admin can access this endpoint
+                               .requestMatchers("/api/admin/**").hasRole("ADMIN") // only admin can access this endpoint
+                               .requestMatchers("/api/seller/**").hasRole("SELLER") // only seller can access this endpoint
                                .anyRequest().authenticated());
        http.authenticationProvider(authenticationProvider());
        http.addFilterBefore(authenticationJwtTokenFilter(), UsernamePasswordAuthenticationFilter.class);
@@ -152,9 +154,9 @@ public class WebSecurityConfig {
                        return roleRepository.save(newAdminRole);
                    });
 
-           Set<Role> userRoles = Set.of(userRole);
-           Set<Role> sellerRoles = Set.of(sellerRole);
-           Set<Role> adminRoles = Set.of(userRole,sellerRole,adminRole);
+           Set<Role> userRoles = new HashSet<>(Set.of(userRole));
+           Set<Role> sellerRoles = new HashSet<>(Set.of(sellerRole));
+           Set<Role> adminRoles = new HashSet<>(Set.of(userRole, sellerRole, adminRole));
 
            //Create users if not already present
            if(!userRepository.existsByUserName("user1")){

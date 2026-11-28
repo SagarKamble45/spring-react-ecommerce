@@ -20,26 +20,52 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("SELECT COALESCE(SUM(o.totalAmount), 0) FROM Order o")
     Double getTotalRevenue();
 
-    @Query("SELECT COUNT(DISTINCT o.email) FROM Order o WHERE o.orderStatus = 'Order Accepted !'")
+    @Query("""
+    SELECT COUNT(DISTINCT o.email)
+    FROM Order o
+    WHERE o.orderStatus = com.sagark.ecommerce.project.model.OrderStatus.ORDER_ACCEPTED
+    """)
     long getTotalCustomers();
+
 
     @Query("SELECT new com.sagark.ecommerce.project.paylod.SalesSummaryDTO(o.orderDate, SUM(o.totalAmount)) " +
             "FROM Order o GROUP BY o.orderDate ORDER BY o.orderDate")
     List<SalesSummaryDTO> findDailySalesSummary();
 
-    @Query("SELECT COUNT(o) from Order o where o.orderStatus= 'Delivered'")
+    @Query("""
+    SELECT COUNT(o)
+    FROM Order o
+    WHERE o.orderStatus = com.sagark.ecommerce.project.model.OrderStatus.DELIVERED
+    """)
     long getTotalDeliverdOrders();
 
-    @Query("SELECT COUNT(o) from Order o where o.orderStatus= 'Processing'")
+
+    @Query("""
+    SELECT COUNT(o)
+    FROM Order o
+    WHERE o.orderStatus = com.sagark.ecommerce.project.model.OrderStatus.PROCESSING
+    """)
     long getTotalProcessedOrders();
 
-    @Query("SELECT COUNT(o) from Order o where o.orderStatus= 'Pending'")
+    @Query("""
+    SELECT COUNT(o)
+    FROM Order o
+    WHERE o.orderStatus = com.sagark.ecommerce.project.model.OrderStatus.PENDING
+    """)
     long getTotalPendingOrders();
 
-    @Query("SELECT COUNT(o) from Order o where o.orderStatus= 'Shipped'")
+    @Query("""
+    SELECT COUNT(o)
+    FROM Order o
+    WHERE o.orderStatus = com.sagark.ecommerce.project.model.OrderStatus.SHIPPED
+    """)
     long getTotalShippedOrders();
 
-    @Query("SELECT COUNT(o) from Order o where o.orderStatus= 'Cancelled'")
+    @Query("""
+    SELECT COUNT(o)
+    FROM Order o
+    WHERE o.orderStatus = com.sagark.ecommerce.project.model.OrderStatus.CANCELLED
+    """)
     long getTotalCancelledOrders();
 
     @Query(
@@ -100,22 +126,24 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
         OR (
             :status = 'IN_PROGRESS'
-            AND LOWER(o.orderStatus) IN (
-                'order accepted !',
-                'pending',
-                'processing',
-                'shipped'
+            AND o.orderStatus IN (
+                com.sagark.ecommerce.project.model.OrderStatus.ORDER_ACCEPTED,
+                com.sagark.ecommerce.project.model.OrderStatus.PENDING,
+                com.sagark.ecommerce.project.model.OrderStatus.PROCESSING,
+                com.sagark.ecommerce.project.model.OrderStatus.SHIPPED
             )
         )
 
         OR (
             :status = 'DELIVERED'
-            AND LOWER(o.orderStatus) = 'delivered'
+            AND o.orderStatus =
+                com.sagark.ecommerce.project.model.OrderStatus.DELIVERED
         )
 
         OR (
             :status = 'CANCELLED'
-            AND LOWER(o.orderStatus) = 'cancelled'
+            AND o.orderStatus =
+                com.sagark.ecommerce.project.model.OrderStatus.CANCELLED
         )
     )
     """)

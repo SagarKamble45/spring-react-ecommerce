@@ -40,7 +40,10 @@ public class Order {
 
     private LocalDate orderDate;
     private Double totalAmount;
-    private String orderStatus;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "order_status", nullable = false)
+    private OrderStatus orderStatus;
 
     @ManyToOne
     @JoinColumn(name="address_id")
