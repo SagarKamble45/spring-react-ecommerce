@@ -8,7 +8,7 @@ import com.sagark.ecommerce.project.model.Product;
 import com.sagark.ecommerce.project.paylod.*;
 import com.sagark.ecommerce.project.repositories.CartRepository;
 import com.sagark.ecommerce.project.repositories.CategoryRepository;
-import com.sagark.ecommerce.project.repositories.OrderItemRespository;
+import com.sagark.ecommerce.project.repositories.OrderItemRepository;
 import com.sagark.ecommerce.project.repositories.ProductRepository;
 
 import com.sagark.ecommerce.project.util.ImageNameUtil;
@@ -42,7 +42,7 @@ public class ProductServiceImpl implements ProductService{
     private CategoryRepository categoryRepository;
 
     @Autowired
-    private OrderItemRespository orderItemRespository;
+    private OrderItemRepository orderItemRespository;
 
     @Autowired
     private AuthUtil authUtil;

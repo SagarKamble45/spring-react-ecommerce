@@ -5,7 +5,7 @@ import com.sagark.ecommerce.project.exceptions.APIException;
 import com.sagark.ecommerce.project.exceptions.ResourceNotFoundException;
 import com.sagark.ecommerce.project.model.*;
 import com.sagark.ecommerce.project.paylod.*;
-import com.sagark.ecommerce.project.repositories.OrderItemRespository;
+import com.sagark.ecommerce.project.repositories.OrderItemRepository;
 import com.sagark.ecommerce.project.repositories.UserRepository;
 
 import org.springframework.data.domain.Page;
@@ -21,11 +21,11 @@ import java.util.List;
 @Transactional
 public class SellerOrderServiceImpl implements SellerOrderService {
 
-    private final OrderItemRespository orderItemRespository;
+    private final OrderItemRepository orderItemRespository;
     private final UserRepository userRepository;
 
     public SellerOrderServiceImpl(
-            OrderItemRespository orderItemRespository,
+            OrderItemRepository orderItemRespository,
             UserRepository userRepository
     ) {
         this.orderItemRespository = orderItemRespository;
@@ -146,6 +146,7 @@ public class SellerOrderServiceImpl implements SellerOrderService {
         if (order.getPayment() != null) {
             dto.setPaymentMethod(order.getPayment().getPaymentMethod());
             dto.setPaymentStatus(order.getPayment().getPgStatus());
+            dto.setPaymentId(order.getPayment().getPgPaymentId());
         }
 
         return dto;

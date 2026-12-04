@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Data
 @NoArgsConstructor
@@ -15,7 +16,7 @@ public class SellerOrderItemDTO {
     // Order information
     private Long orderId;
     private Long orderItemId;
-    private LocalDate orderDate;
+    private LocalDateTime orderDate;
 
     // Customer information
     private String customerName;
@@ -39,5 +40,6 @@ public class SellerOrderItemDTO {
     // Payment information
     private String paymentMethod;
     private String paymentStatus;
+    private String paymentId;
 
 }

@@ -11,4 +11,9 @@ public interface AddressRepository extends JpaRepository<Address, Long> {
             Long addressId,
             Long userId
     );
+
+    Optional<Address> findByAddressIdAndUser_Email(
+            Long addressId,
+            String email
+    );
 }

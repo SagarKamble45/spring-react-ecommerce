@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -38,7 +39,9 @@ public class Order {
     private Payment payment;
 
 
-    private LocalDate orderDate;
+    @Column(name = "order_date")
+    private LocalDateTime orderDate;
+
     private Double totalAmount;
 
     @Enumerated(EnumType.STRING)

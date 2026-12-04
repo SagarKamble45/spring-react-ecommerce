@@ -17,9 +17,11 @@ import org.springframework.stereotype.Service;
 
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
+import java.util.Optional;
 
 @Service
 public class OrderServiceImpl implements OrderService {
@@ -36,7 +38,7 @@ public class OrderServiceImpl implements OrderService {
     OrderRepository orderRepository;
 
     @Autowired
-    OrderItemRespository orderItemRespository;
+    OrderItemRepository orderItemRespository;
 
     @Autowired
     ProductRepository productRepository;
@@ -57,15 +59,25 @@ public class OrderServiceImpl implements OrderService {
             throw new ResourceNotFoundException("Cart", "email", emailId);
         }
 
-        Address address = addressRepository.findById(addressId).orElseThrow(()-> new ResourceNotFoundException("Address", "addressId", addressId));
+        // Fetch the selected address and verify ownership.
+        Address address = addressRepository
+                .findByAddressIdAndUser_Email(addressId, emailId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Address", "addressId", addressId
+                        )
+                );
 
         // Create a new order with payment info
         Order order = new Order();
         order.setUserName(username);
         order.setEmail(emailId);
-        order.setOrderDate(LocalDate.now());
+        order.setOrderDate(
+                LocalDateTime.now(ZoneId.of("Asia/Kolkata"))
+        );
         order.setTotalAmount(userCart.getTotalPrice());
         order.setOrderStatus(OrderStatus.ORDER_ACCEPTED);
+        order.setAddress(address);
 
         Payment payment = new Payment(paymentMethod, pgPaymentId, pgStatus, pgResponseMessage, pgName);
         payment.setOrder(order);
@@ -200,6 +212,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional
     public OrderResponse getMyOrders(
             String email,
             Integer pageNumber,
@@ -219,6 +232,8 @@ public class OrderServiceImpl implements OrderService {
         if (pageSize == null || pageSize <=0 ){
             throw new APIException("Page size must be greater than zero");
         }
+
+
 
         // Validate date range
         if (fromDate != null && toDate != null
@@ -246,6 +261,11 @@ public class OrderServiceImpl implements OrderService {
             sortBy="orderDate";
         }
 
+        if (sortOrder != null
+                && !List.of("asc", "desc").contains(sortOrder.toLowerCase())) {
+            throw new APIException("Invalid sorting order");
+        }
+
         if (!List.of("orderDate", "orderId", "totalAmount", "orderStatus")
                 .contains(sortBy)) {
             throw new APIException("Invalid order sorting field");
@@ -263,20 +283,56 @@ public class OrderServiceImpl implements OrderService {
                 sortByAndOrder
         );
 
+
+        // Always provide non-null date boundaries for PostgreSQL.
+        LocalDateTime fromDateTime = fromDate != null
+                ? fromDate.atStartOfDay()
+                : LocalDateTime.of(1900, 1, 1, 0, 0);
+
+        LocalDateTime toDateExclusive = toDate != null
+                ? toDate.plusDays(1).atStartOfDay()
+                : LocalDateTime.of(9999, 12, 31, 23, 59, 59);
+
         // Fetch orders using all selected filters
         Page<Order> pageOrders = orderRepository.findMyOrdersWithFilters(
                 email,
                 normalizedStatus,
-                fromDate,
-                toDate,
+                fromDateTime,
+                toDateExclusive,
                 pageDetails
         );
 
-        // convert Order entities into OrderDTO objects
+        // Convert each Order entity into the customer-facing response
         List<OrderDTO> orderDTOS = pageOrders.getContent()
                 .stream()
-                .map(order->modelMapper.map(order, OrderDTO.class))
-                .toList();
+                .map(order -> {
+
+                    // Map the main order details
+                    OrderDTO orderDTO =
+                            modelMapper.map(order, OrderDTO.class);
+
+                    // Calculate the status using seller fulfillment statuses
+                    orderDTO.setCustomerOrderStatus(
+                                    getCustomerOrderStatus(order)
+                    );
+
+                    // Include the delivery address in the customer order response.
+                    if (order.getAddress() != null) {
+                        orderDTO.setShippingAddress(
+                                modelMapper.map(order.getAddress(), AddressDTO.class)
+                        );
+                    }
+
+                    // Map evry order itm with its individual fulfillment status
+                    List<OrderItemDTO> itemDTOS = order.getOrderItems()
+                            .stream()
+                            .map(this::mapToCustomerOrderItemDTO)
+                            .toList();
+
+                    orderDTO.setOrderItems(itemDTOS);
+
+                    return orderDTO;
+                }).toList();
 
         // Prepare the paginated response
         OrderResponse orderResponse = new OrderResponse();
@@ -289,5 +345,94 @@ public class OrderServiceImpl implements OrderService {
         orderResponse.setLastPage(pageOrders.isLast());
 
         return orderResponse;
+    }
+
+    /**
+     * Derive the customer-facing order status from the fulfillment
+     * status of all items belonging to the order.
+     */
+    private String getCustomerOrderStatus(Order order) {
+
+        // An admin cancellation takes priority over item statuses.
+        if (order.getOrderStatus() == OrderStatus.CANCELLED) {
+            return "Cancelled";
+        }
+
+        List<OrderItem> items = order.getOrderItems();
+
+        // Fallback for older orders that might not have order items.
+        if (items == null || items.isEmpty()) {
+            return order.getOrderStatus() != null
+                    ? order.getOrderStatus().getLabel()
+                    : "Pending";
+        }
+
+        // Treat a missing fulfillment status as PENDING.
+        List<OrderStatus> statuses = items.stream()
+                .map(item -> item.getFulfillmentStatus() == null
+                        ? OrderStatus.PENDING
+                        : item.getFulfillmentStatus())
+                .toList();
+
+        boolean allCancelled = statuses.stream()
+                .allMatch(status -> status == OrderStatus.CANCELLED);
+
+        boolean anyCancelled = statuses.stream()
+                .anyMatch(status -> status == OrderStatus.CANCELLED);
+
+        boolean allDelivered = statuses.stream()
+                .allMatch(status -> status == OrderStatus.DELIVERED);
+
+        boolean anyDelivered = statuses.stream()
+                .anyMatch(status -> status == OrderStatus.DELIVERED);
+
+        boolean allShipped = statuses.stream()
+                .allMatch(status -> status == OrderStatus.SHIPPED);
+
+        boolean allPending = statuses.stream()
+                .allMatch(status -> status == OrderStatus.PENDING);
+
+        if (allCancelled) {
+            return "Cancelled";
+        }
+
+        if (anyCancelled) {
+            return "Partially Cancelled";
+        }
+
+        if (allDelivered) {
+            return "Delivered";
+        }
+
+        if (anyDelivered) {
+            return "Partially Delivered";
+        }
+
+        if (allShipped) {
+            return "Shipped";
+        }
+
+        if (allPending) {
+            return "Pending";
+        }
+
+        return "In Progress";
+    }
+
+    /**
+     * Convert an OrderItem entity into the customer-facing DTO,
+     * including its individual fulfillment status.
+     */
+    private OrderItemDTO mapToCustomerOrderItemDTO(OrderItem item) {
+
+        OrderItemDTO itemDTO = modelMapper.map(item, OrderItemDTO.class);
+
+        itemDTO.setFulfillmentStatus(
+                item.getFulfillmentStatus() == null
+                        ? OrderStatus.PENDING.getLabel()
+                        : item.getFulfillmentStatus().getLabel()
+        );
+
+        return itemDTO;
     }
 }

@@ -11,7 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Repository
@@ -28,10 +28,16 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     long getTotalCustomers();
 
 
-    @Query("SELECT new com.sagark.ecommerce.project.paylod.SalesSummaryDTO(o.orderDate, SUM(o.totalAmount)) " +
-            "FROM Order o GROUP BY o.orderDate ORDER BY o.orderDate")
+    @Query("""
+    SELECT new com.sagark.ecommerce.project.paylod.SalesSummaryDTO(
+        CAST(o.orderDate AS LocalDate),
+        SUM(o.totalAmount)
+    )
+    FROM Order o
+    GROUP BY CAST(o.orderDate AS LocalDate)
+    ORDER BY CAST(o.orderDate AS LocalDate)
+    """)
     List<SalesSummaryDTO> findDailySalesSummary();
-
     @Query("""
     SELECT COUNT(o)
     FROM Order o
@@ -112,46 +118,95 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     // Fetch the customer's complete matching order history,
 // applying filters before pagination.
+
     @Query("""
-    SELECT o
-    FROM Order o
+    SELECT o FROM Order o
     WHERE LOWER(o.email) = LOWER(:email)
-
-    AND o.orderDate >= COALESCE(:fromDate, o.orderDate)
-
-    AND o.orderDate <= COALESCE(:toDate, o.orderDate)
-
+AND o.orderDate >= :fromDateTime
+AND o.orderDate < :toDateExclusive
     AND (
         :status = 'ALL'
 
         OR (
             :status = 'IN_PROGRESS'
-            AND o.orderStatus IN (
-                com.sagark.ecommerce.project.model.OrderStatus.ORDER_ACCEPTED,
-                com.sagark.ecommerce.project.model.OrderStatus.PENDING,
-                com.sagark.ecommerce.project.model.OrderStatus.PROCESSING,
-                com.sagark.ecommerce.project.model.OrderStatus.SHIPPED
+            AND o.orderStatus <> CANCELLED
+            AND (
+                (
+                    EXISTS (
+                        SELECT oi.orderItemId
+                        FROM OrderItem oi
+                        WHERE oi.order = o
+                    )
+                    AND EXISTS (
+                        SELECT oi.orderItemId
+                        FROM OrderItem oi
+                        WHERE oi.order = o
+                        AND oi.fulfillmentStatus IN (
+                            PENDING, PROCESSING, SHIPPED
+                        )
+                    )
+                )
+                OR (
+                    NOT EXISTS (
+                        SELECT oi.orderItemId
+                        FROM OrderItem oi
+                        WHERE oi.order = o
+                    )
+                    AND o.orderStatus IN (
+                        ORDER_ACCEPTED, PENDING, PROCESSING, SHIPPED
+                    )
+                )
             )
         )
 
         OR (
             :status = 'DELIVERED'
-            AND o.orderStatus =
-                com.sagark.ecommerce.project.model.OrderStatus.DELIVERED
+            AND o.orderStatus <> CANCELLED
+            AND (
+                (
+                    EXISTS (
+                        SELECT oi.orderItemId
+                        FROM OrderItem oi
+                        WHERE oi.order = o
+                    )
+                    AND NOT EXISTS (
+                        SELECT oi.orderItemId
+                        FROM OrderItem oi
+                        WHERE oi.order = o
+                        AND oi.fulfillmentStatus <> DELIVERED
+                    )
+                )
+                OR (
+                    NOT EXISTS (
+                        SELECT oi.orderItemId
+                        FROM OrderItem oi
+                        WHERE oi.order = o
+                    )
+                    AND o.orderStatus = DELIVERED
+                )
+            )
         )
 
         OR (
             :status = 'CANCELLED'
-            AND o.orderStatus =
-                com.sagark.ecommerce.project.model.OrderStatus.CANCELLED
+            AND (
+                o.orderStatus = CANCELLED
+                OR EXISTS (
+                    SELECT oi.orderItemId
+                    FROM OrderItem oi
+                    WHERE oi.order = o
+                    AND oi.fulfillmentStatus = CANCELLED
+                )
+            )
         )
     )
     """)
     Page<Order> findMyOrdersWithFilters(
             @Param("email") String email,
             @Param("status") String status,
-            @Param("fromDate") LocalDate fromDate,
-            @Param("toDate") LocalDate toDate,
+            @Param("fromDateTime") LocalDateTime fromDateTime,
+            @Param("toDateExclusive") LocalDateTime toDateExclusive,
             Pageable pageable
     );
+
 }
