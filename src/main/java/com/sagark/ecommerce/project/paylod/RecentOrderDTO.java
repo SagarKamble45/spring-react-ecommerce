@@ -1,6 +1,8 @@
 package com.sagark.ecommerce.project.paylod;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+
 import lombok.Data;
 
 @Data
@@ -9,7 +11,7 @@ public class RecentOrderDTO {
     private String userName;
     private String email;
     private Double totalAmount;
-    private LocalDate orderDate;
+    private LocalDateTime orderDate;
     private String orderStatus;
 }
 

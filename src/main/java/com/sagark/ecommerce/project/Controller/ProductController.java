@@ -111,4 +111,88 @@ public class ProductController {
 
         return  new ResponseEntity<List<RecentProductDTO>>(recentProductDTO, HttpStatus.OK);
     }
+
+    // ==================== SELLER PRODUCT APIs ====================
+    // Get products belonging to the logged-in seller
+    @GetMapping("/seller/products")
+    public ResponseEntity<ProductResponse> getSellerProducts(
+            @RequestParam(name = "keyword", required = false) String keyword,
+            @RequestParam(name = "category", required = false) String category,
+            @RequestParam(name = "stockStatus", required = false) String stockStatus,
+            @RequestParam(name = "pageNumber", defaultValue = AppConstants.PAGE_NUMBER) Integer pageNumber,
+            @RequestParam(name = "pageSize", defaultValue = AppConstants.PAGE_SIZE) Integer pageSize,
+            @RequestParam(name = "sortBy", defaultValue = AppConstants.SORT_PRODUCTS_BY) String sortBy,
+            @RequestParam(name = "sortOrder", defaultValue = AppConstants.SORT_DIR) String sortOrder
+    ) {
+        ProductResponse productResponse = productService.getSellerProducts(
+                keyword,
+                category,
+                stockStatus,
+                pageNumber,
+                pageSize,
+                sortBy,
+                sortOrder
+        );
+
+        return new ResponseEntity<>(productResponse, HttpStatus.OK);
+    }
+
+    // Add a product to the logged-in Seller's store
+    @PostMapping("/seller/categories/{categoryId}/products")
+    public ResponseEntity<ProductDTO> addSellerProduct(
+            @Valid @RequestBody ProductDTO productDTO,
+            @PathVariable Long categoryId
+    ){
+
+        ProductDTO savedProduct = productService.addSellerProduct(
+                categoryId,
+                productDTO
+        );
+
+        return new ResponseEntity<>(savedProduct, HttpStatus.CREATED);
+    }
+
+    // Update a product owned by the logged-in seller
+    @PutMapping("/seller/products/{productId}")
+    public ResponseEntity<ProductDTO> updateSellerProduct(
+            @Valid @RequestBody ProductDTO productDTO,
+            @PathVariable Long productId
+    ){
+
+        ProductDTO updatedProduct = productService.updateSellerProduct(
+                productId,
+                productDTO
+        );
+
+        return new ResponseEntity<>(updatedProduct, HttpStatus.OK);
+    }
+
+
+    // Update the image of a product owned by the logged-in seller
+    @PutMapping("/seller/products/{productId}/image")
+    public ResponseEntity<ProductDTO> updateSellerProductImage(
+            @PathVariable Long productId,
+            @RequestParam("image") MultipartFile image
+    ) throws IOException {
+
+        ProductDTO updatedProduct = productService.updateSellerProductImage(
+                productId,
+                image
+        );
+
+        return new ResponseEntity<>(updatedProduct, HttpStatus.OK);
+    }
+
+    // Delete a product owned by the logged-in seller
+    @DeleteMapping("/seller/products/{productId}")
+    public ResponseEntity<ProductDTO> deleteSellerProduct(
+            @PathVariable Long productId
+    ) {
+
+        ProductDTO deletedProduct = productService.deleteSellerProduct(productId);
+
+        return new ResponseEntity<>(deletedProduct, HttpStatus.OK);
+    }
+
+
 }

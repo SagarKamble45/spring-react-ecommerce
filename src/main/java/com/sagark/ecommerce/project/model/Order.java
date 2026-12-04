@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -38,9 +39,14 @@ public class Order {
     private Payment payment;
 
 
-    private LocalDate orderDate;
+    @Column(name = "order_date")
+    private LocalDateTime orderDate;
+
     private Double totalAmount;
-    private String orderStatus;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "order_status", nullable = false)
+    private OrderStatus orderStatus;
 
     @ManyToOne
     @JoinColumn(name="address_id")

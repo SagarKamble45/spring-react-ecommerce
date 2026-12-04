@@ -4,6 +4,7 @@ import com.sagark.ecommerce.project.paylod.ProductDTO;
 import com.sagark.ecommerce.project.paylod.ProductResponse;
 import com.sagark.ecommerce.project.paylod.ProductStatsDTO;
 import com.sagark.ecommerce.project.paylod.RecentProductDTO;
+import jakarta.validation.Valid;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -32,4 +33,14 @@ public interface ProductService {
     ProductStatsDTO getProductStats();
 
     List<RecentProductDTO> getLatestFiveOrders();
+
+    ProductResponse getSellerProducts(String keyword, String category, String stockStatus, Integer pageNumber, Integer pageSize, String sortBy, String sortOrder);
+
+    ProductDTO updateSellerProductImage(Long productId, MultipartFile image) throws IOException;
+
+    ProductDTO addSellerProduct(Long categoryId, @Valid ProductDTO productDTO);
+
+    ProductDTO updateSellerProduct(Long productId, @Valid ProductDTO productDTO);
+
+    ProductDTO deleteSellerProduct(Long productId);
 }

@@ -26,13 +26,13 @@ public class SellerServiceImpl implements SellerService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final ProductRepository productRepository;
-    private final OrderItemRespository orderItemRespository;
+    private final OrderItemRepository orderItemRespository;
     private final PasswordEncoder passwordEncoder;
     private final ModelMapper modelMapper;
     private final OrderRepository orderRepository;
     private final CartRepository cartRepository;
 
-    public SellerServiceImpl(UserRepository userRepository, RoleRepository roleRepository, ProductRepository productRepository, OrderItemRespository orderItemRespository, PasswordEncoder passwordEncoder, ModelMapper modelMapper, OrderRepository orderRepository, CartRepository cartRepository) {
+    public SellerServiceImpl(UserRepository userRepository, RoleRepository roleRepository, ProductRepository productRepository, OrderItemRepository orderItemRespository, PasswordEncoder passwordEncoder, ModelMapper modelMapper, OrderRepository orderRepository, CartRepository cartRepository) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.productRepository = productRepository;

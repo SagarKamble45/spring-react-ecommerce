@@ -1,5 +1,6 @@
 package com.sagark.ecommerce.project.service;
 
+import com.sagark.ecommerce.project.model.OrderStatus;
 import com.sagark.ecommerce.project.paylod.*;
 import jakarta.transaction.Transactional;
 
@@ -23,7 +24,7 @@ public interface OrderService {
 
     List<SalesSummaryDTO> getSalesSummary();
 
-    OrderDTO updateOrder(Long orderId, String status);
+    OrderDTO updateOrder(Long orderId, OrderStatus status);
 
     OrderStatsDTO getOrderStats();
 
