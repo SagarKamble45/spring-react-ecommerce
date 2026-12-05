@@ -42,7 +42,7 @@ public class CartController {
 
     @GetMapping("/carts")
     public ResponseEntity<List<CartDTO>> getCarts(){
-        List<CartDTO> cartDTOS = cartService.getAllCars();
+        List<CartDTO> cartDTOS = cartService.getAllCarts();
         return new ResponseEntity<>(cartDTOS, HttpStatus.FOUND);
     }
 

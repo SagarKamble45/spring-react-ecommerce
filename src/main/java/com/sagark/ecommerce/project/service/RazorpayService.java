@@ -7,9 +7,29 @@ import org.springframework.stereotype.Service;
 
 
 public interface RazorpayService {
-    RazorpayOrderResponseDTO createOrder(Double amountInRupees) throws RazorpayException;
 
-    boolean verifySignature(String razorpayOrderId, String razorpayPaymentId, String razorpaySignature) throws RazorpayException;
+    RazorpayOrderResponseDTO createOrder(
+            Double amountInRupees,
+            String email,
+            Long cartId
+    ) throws RazorpayException;
 
-    RazorpayPaymentDetailsDTO fetchPaymentDetails(String paymentId) throws RazorpayException;
+    boolean verifySignature(
+            String razorpayOrderId,
+            String razorpayPaymentId,
+            String razorpaySignature
+    ) throws RazorpayException;
+
+    RazorpayPaymentDetailsDTO fetchPaymentDetails(
+            String paymentId
+    ) throws RazorpayException;
+
+    RazorpayPaymentDetailsDTO verifyPayment(
+            String razorpayOrderId,
+            String razorpayPaymentId,
+            String razorpaySignature,
+            String email,
+            Long cartId,
+            Long expectedAmount
+    ) throws RazorpayException;
 }

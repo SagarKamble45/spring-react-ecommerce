@@ -1,9 +1,7 @@
 package com.sagark.ecommerce.project.service;
 
-import com.razorpay.Order;
-import com.razorpay.RazorpayClient;
-import com.razorpay.RazorpayException;
-import com.razorpay.Utils;
+import com.razorpay.*;
+import com.sagark.ecommerce.project.exceptions.APIException;
 import com.sagark.ecommerce.project.paylod.RazorpayOrderResponseDTO;
 import com.sagark.ecommerce.project.paylod.RazorpayPaymentDetailsDTO;
 import org.json.JSONObject;
@@ -25,27 +23,47 @@ public class RazorpayServiceImpl implements RazorpayService {
 
 
     @Override
-    public RazorpayOrderResponseDTO createOrder(Double orderAmount) throws RazorpayException {
+    public RazorpayOrderResponseDTO createOrder(
+            Double orderAmount,
+            String email,
+            Long cartId
+    ) throws RazorpayException {
 
-        int amount = (int) Math.round(orderAmount* 100);
+        if (orderAmount == null || orderAmount <= 0){
+            throw new APIException("Invalid order amount");
+        }
+
+        int amount = (int) Math.round(orderAmount * 100);
+
+        JSONObject notes = new JSONObject();
+        notes.put("userEmail", email);
+        notes.put("cartId", String.valueOf(cartId));
+
         JSONObject orderRequest = new JSONObject();
         orderRequest.put("amount", amount);
-        orderRequest.put("currency", "INR");
-        orderRequest.put("receipt", "receipt_" + System.currentTimeMillis());
+        orderRequest.put("currency","INR");
+        orderRequest.put("receipt", "cart_" + cartId + "_" + System.currentTimeMillis());
+        orderRequest.put("notes", notes);
 
         Order order = razorpayClient.orders.create(orderRequest);
 
-        RazorpayOrderResponseDTO orderResponseDTO = new RazorpayOrderResponseDTO();
-        orderResponseDTO.setRazorpayOrderId(order.get("id"));
-        orderResponseDTO.setAmount(amount);
-        orderResponseDTO.setCurrency("INR");
-        orderResponseDTO.setKeyId(keyId);
-        return orderResponseDTO;
+        RazorpayOrderResponseDTO responseDTO = new RazorpayOrderResponseDTO();
+
+        responseDTO.setRazorpayOrderId(order.get("id"));
+        responseDTO.setAmount(amount);
+        responseDTO.setCurrency("INR");
+        responseDTO.setKeyId(keyId);
+
+        return responseDTO;
     }
 
 
     @Override
-    public boolean verifySignature(String razorpayOrderId, String razorpayPaymentId, String razorpaySignature) throws RazorpayException {
+    public boolean verifySignature(
+            String razorpayOrderId,
+            String razorpayPaymentId,
+            String razorpaySignature
+    ) throws RazorpayException {
 
         if (razorpayOrderId == null || razorpayPaymentId == null || razorpaySignature == null) {
             return false;   // treat missing fields as a failed verification, not a crash
@@ -84,5 +102,86 @@ public class RazorpayServiceImpl implements RazorpayService {
         rpDetailsDto.setCaptured(payment.get("captured"));
 
         return rpDetailsDto;
+    }
+
+    @Override
+    public RazorpayPaymentDetailsDTO verifyPayment(
+            String razorpayOrderId,
+            String razorpayPaymentId,
+            String razorpaySignature,
+            String email,
+            Long cartId,
+            Long expectedAmount
+    ) throws RazorpayException {
+
+        // Verify RazorPay signature
+        boolean validSignature = verifySignature(
+                razorpayOrderId,
+                razorpayPaymentId,
+                razorpaySignature
+        );
+
+        if (!validSignature){
+            throw new APIException("Razorpay signature varification failed");
+        }
+
+        // Fetch the actual payment from Razorpay
+        Payment payment = razorpayClient.payments.fetch(razorpayPaymentId);
+
+        // Verify payment is linked to the supplied Razorpay order
+        String actualOrderId = payment.get("order_id");
+
+        if (!razorpayOrderId.equals(actualOrderId)){
+            throw new APIException("Razorpay order ID mismatch");
+        }
+
+        // Verify payment amount
+        Number paymentAmount = payment.get("amount");
+
+        if (paymentAmount == null
+                || paymentAmount.longValue() != expectedAmount){
+            throw new APIException("Razorpay payment amount mismatch");
+        }
+
+        // verify currency
+        String currency = payment.get("currency");
+
+        if (!"INR".equalsIgnoreCase(currency)){
+            throw new APIException("Razorpay payment currency mismatch");
+        }
+
+        // Verify that payment is captured.
+        String status = payment.get("status");
+        Object capturedValue = payment.get("captured");
+
+        boolean captured = Boolean.parseBoolean(
+                String.valueOf(capturedValue)
+        );
+
+        if (!"captured".equalsIgnoreCase(status) || !captured) {
+            throw new APIException("Razorpay payment has not been captured");
+        }
+
+        // fetch the razorpay order and verify its amount and metadata
+        Order razorpayOrder = razorpayClient.orders.fetch(razorpayOrderId);
+
+        Number orderAmount = razorpayOrder.get("amount");
+
+        if (orderAmount == null
+                || orderAmount.longValue() != expectedAmount){
+            throw new APIException("Razorpay order amount mismatch");
+        }
+
+        JSONObject notes = razorpayOrder.get("notes");
+
+        if (notes == null
+                || !email.equals(notes.optString("userEmail"))
+                || !String.valueOf(cartId).equals(notes.optString("cartId"))
+        ){
+            throw new APIException("Razorpay order ownership verification failed");
+        }
+
+        // return verified payment details
+        return fetchPaymentDetails(razorpayPaymentId);
     }
 }
