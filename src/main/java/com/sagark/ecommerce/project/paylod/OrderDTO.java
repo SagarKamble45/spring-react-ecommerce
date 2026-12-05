@@ -5,7 +5,6 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -19,6 +18,14 @@ public class OrderDTO {
     private List<OrderItemDTO> orderItems;
     private LocalDateTime orderDate;
     private PaymentDTO payment;
+
+    // Product subtotal before delivery.
+    private Double subtotal;
+
+    // Delivery charge applied.
+    private Double deliveryCharge;
+
+    // Final amount including delivery.
     private Double totalAmount;
 
     // Existing overall order status, retained for admin compatibility.

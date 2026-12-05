@@ -7,21 +7,21 @@ import com.sagark.ecommerce.project.paylod.*;
 
 import com.sagark.ecommerce.project.repositories.*;
 import jakarta.transaction.Transactional;
+import org.antlr.v4.runtime.atn.SemanticContext;
 import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-
+import org.springframework.util.AutoPopulatingList;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 @Service
 public class OrderServiceImpl implements OrderService {
@@ -49,13 +49,44 @@ public class OrderServiceImpl implements OrderService {
     @Autowired
     ModelMapper modelMapper;
 
+    @Autowired
+    private CartItemRepository cartItemRepository;
+
+    @Autowired
+    OrderPricingService orderPricingService;
+
+
     @Override
     @Transactional
-    public OrderDTO placeOrder(String emailId, String username, Long addressId, String paymentMethod, String pgName, String pgPaymentId, String pgStatus, String pgResponseMessage) {
+    public OrderDTO placeOrder(
+            String emailId,
+            String username,
+            Long addressId,
+            String paymentMethod,
+            String pgName,
+            String pgPaymentId,
+            String pgStatus,
+            String pgResponseMessage
+    ) {
+
+        // validate verified payment details
+        if (pgName == null || pgName.isBlank()
+                || pgPaymentId == null || pgPaymentId.isBlank()){
+            throw new APIException("Verified payment details are missing");
+        }
+
+        // Prevent reuse of an already processed payement
+        if (paymentRepository.existsByPgNameAndPgPaymentId(
+                pgName,
+                pgPaymentId
+        )){
+            throw new APIException("This payment has already been used for another order");
+        }
 
         // Getting User cart
         Cart userCart = cartRepository.findCartByEmail(emailId);
-        if (userCart == null){
+
+        if (userCart == null || userCart.getCartItems().isEmpty()) {
             throw new ResourceNotFoundException("Cart", "email", emailId);
         }
 
@@ -68,65 +99,159 @@ public class OrderServiceImpl implements OrderService {
                         )
                 );
 
-        // Create a new order with payment info
+        // Create a stable snapshot for the cart items.
+        List<CartItem> cartItems = new ArrayList<>(userCart.getCartItems());
+
+        // Lock products in a consistent order to reduce deadlock risk.
+        cartItems.sort(
+                Comparator.comparing(
+                        item -> item.getProduct().getProductId()
+                )
+        );
+
+        List<OrderItem> orderItems = new ArrayList<>();
+
+        double orderTotal = 0.0;
+
+        // Store already locked products for reuse during stock deduction.
+        Map<Long, Product> lockedProducts = new LinkedHashMap<>();
+
+        // Lock and validate every product before making any stock changes.
+        for (CartItem cartItem : cartItems) {
+
+            Long productId = cartItem.getProduct().getProductId();
+            Integer requestedQuantity = cartItem.getQuantity();
+
+            if (requestedQuantity == null || requestedQuantity <= 0) {
+                throw new APIException("Invalid product quantity in cart");
+            }
+
+            // Lock the product row.
+            Product product = productRepository.findByIdForUpdate(productId)
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Product", "productId", productId
+                    ));
+
+            // Store the locked product so we don't need to lock it again.
+            lockedProducts.put(productId, product);
+
+            // Check available inventory.
+            if (product.getQuantity() == null
+                    || product.getQuantity() < requestedQuantity) {
+                throw new APIException(
+                        "Insufficient stock for " + product.getProductName()
+                );
+            }
+
+            // Validate the cart's stored price.
+            if (cartItem.getProductPrice() == null
+                    || cartItem.getProductPrice() < 0) {
+                throw new APIException(
+                        "Invalid product price for " + product.getProductName()
+                );
+            }
+
+            // Calculate the order total using the server-stored cart price.
+            double itemTotal = cartItem.getProductPrice() * requestedQuantity;
+
+            orderTotal += itemTotal;
+
+            // Prepare the order item.
+            OrderItem orderItem = new OrderItem();
+
+            orderItem.setProduct(product);
+            orderItem.setQuantity(requestedQuantity);
+            orderItem.setDiscount(
+                    cartItem.getDiscount() == null ? 0.0 : cartItem.getDiscount()
+            );
+            orderItem.setOrderedProductPrice(cartItem.getProductPrice());
+            orderItem.setFulfillmentStatus(OrderStatus.PENDING);
+
+            orderItems.add(orderItem);
+        }
+
+        // Create the order.
         Order order = new Order();
+
         order.setUserName(username);
         order.setEmail(emailId);
         order.setOrderDate(
                 LocalDateTime.now(ZoneId.of("Asia/Kolkata"))
         );
-        order.setTotalAmount(userCart.getTotalPrice());
+        order.setSubtotal(orderTotal);
+        order.setDeliveryCharge(
+                orderPricingService.calculateDeliveryCharge(orderTotal)
+        );
+        order.setTotalAmount(
+                orderPricingService.calculateFinalAmount(orderTotal)
+        );
         order.setOrderStatus(OrderStatus.ORDER_ACCEPTED);
         order.setAddress(address);
 
-        Payment payment = new Payment(paymentMethod, pgPaymentId, pgStatus, pgResponseMessage, pgName);
-        payment.setOrder(order);
-        payment=paymentRepository.save(payment);
+        // Save payment information.
+        Payment payment = new Payment(
+                paymentMethod,
+                pgPaymentId,
+                pgStatus,
+                pgResponseMessage,
+                pgName
+        );
+
+        try {
+            paymentRepository.saveAndFlush(payment);
+        } catch (DataIntegrityViolationException e) {
+            throw new APIException(
+                    "This payment has already been used for another order"
+            );
+        }
+
         order.setPayment(payment);
 
+        // Save the order.
         Order savedOrder = orderRepository.save(order);
 
-        // Get items from the cart into the order items
-        List<CartItem> cartItems = userCart.getCartItems();
-        if (cartItems.isEmpty()){
-            throw new APIException("Cart is empty");
-        }
 
-        List<OrderItem> orderItems = new ArrayList<>();
-        for (CartItem cartItem: cartItems) {
-            OrderItem orderItem = new OrderItem();
-            orderItem.setProduct(cartItem.getProduct());
-            orderItem.setQuantity(cartItem.getQuantity());
-            orderItem.setDiscount(cartItem.getDiscount());
-            orderItem.setOrderedProductPrice(cartItem.getProductPrice());
+        // Associate and save all order items.
+        for (OrderItem orderItem : orderItems) {
             orderItem.setOrder(savedOrder);
-            orderItem.setFulfillmentStatus(OrderStatus.PENDING);
-            orderItems.add(orderItem);
         }
 
-        orderItems = orderItemRespository.saveAll(orderItems);
+        List<OrderItem> savedOrderItems = orderItemRespository.saveAll(orderItems);
 
-        // Update product stock
-        userCart.getCartItems().forEach(item -> {
-            int quantity = item.getQuantity();
-            Product product = item.getProduct();
-            product.setQuantity(product.getQuantity()- quantity);
+        // Deduct stock using the already locked products.
+        for (CartItem cartItem : cartItems) {
+
+            Long productId = cartItem.getProduct().getProductId();
+
+            Product product = lockedProducts.get(productId);
+
+            product.setQuantity(
+                    product.getQuantity() - cartItem.getQuantity()
+            );
+
             productRepository.save(product);
+        }
 
-            // Clear the cart
-            cartService.deleteProductFromCart(userCart.getCartId(), item.getProduct().getProductId());
-        });
+        // Clear the cart only after successful order processing.
+        cartItemRepository.deleteAllByCartId(userCart.getCartId());
 
-        // Send back the order summary
+        userCart.setTotalPrice(0.0);
+        cartRepository.save(userCart);
+
+        // Return the order summary.
         OrderDTO orderDTO = modelMapper.map(savedOrder, OrderDTO.class);
-        orderItems.forEach(
-                item-> orderDTO.getOrderItems().add(
+
+        savedOrderItems.forEach(
+                item -> orderDTO.getOrderItems().add(
                         modelMapper.map(item, OrderItemDTO.class)
-                ));
+                )
+        );
 
         orderDTO.setAddressId(addressId);
+
         return orderDTO;
     }
+
 
     @Override
     public OrderResponse getAllOrders(Integer pageNumber, Integer pageSize, String sortBy, String sortOrder) {

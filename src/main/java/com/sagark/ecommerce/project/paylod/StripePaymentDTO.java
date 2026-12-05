@@ -7,7 +7,7 @@ import java.util.Map;
 
 @Data
 public class StripePaymentDTO {
-    private Long amount;
+    private Double amount;
     private String currency;
     private String email;
     private String name;

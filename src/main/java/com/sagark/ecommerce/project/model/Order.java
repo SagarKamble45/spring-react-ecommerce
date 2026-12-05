@@ -42,6 +42,14 @@ public class Order {
     @Column(name = "order_date")
     private LocalDateTime orderDate;
 
+    // Product subtotal before delivery charges.
+    @Column(name = "subtotal")
+    private Double subtotal;
+
+    // Delivery charge applied to this order.
+    @Column(name = "delivery_charge")
+    private Double deliveryCharge;
+
     private Double totalAmount;
 
     @Enumerated(EnumType.STRING)
