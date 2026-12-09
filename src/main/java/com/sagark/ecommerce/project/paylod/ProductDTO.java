@@ -19,4 +19,5 @@ public class ProductDTO {
     private double specialPrice;
     private double price;
     private String categoryName;
+    private String sellerName;
 }
