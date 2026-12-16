@@ -1,31 +1,31 @@
-# Use an official maven image to build the Spring boot app
-FROM maven:3.8.4-openjdk-17 as build
 
-# Set the working directory
+# ==========================================
+# Stage 1: Build Spring Boot Application
+# ==========================================
+FROM maven:3.9-eclipse-temurin-25 AS build
+
 WORKDIR /app
 
-# Copy the pom.xml and install dependencies
-COPY the pom.xml .
-RUN mvn dependency:go-offline
+# Copy Maven configuration and source code
+COPY pom.xml .
+COPY src ./src
 
-# Copy the source code and build the application
-Copy src ./src
-RUN mvn clean package -DskipTests
+# Build executable JAR
+RUN mvn -B clean package -DskipTests
 
-# Use an official OpenJDK image to run the application
-FROM openjdk:17-jdk-slim
 
-# Set the working directory
+# ==========================================
+# Stage 2: Run Spring Boot Application
+# ==========================================
+FROM eclipse-temurin:25-jre
+
 WORKDIR /app
 
-# Copy the built JAR file from the build stage
-COPY --from=build /app/target/sb-ecom-0.0.1-SNAPSHOT.jar .
+# Copy executable JAR from build stage
+COPY --from=build /app/target/*.jar app.jar
 
-# Expose port 8080
+# Application port
 EXPOSE 8080
 
-# Specify the command to run application
-ENTRYPOINT ["java", "-jar", "/app/sb-ecom-0.0.1-SNAPSHOT.jar"]
-
-
-
+# Start Spring Boot
+ENTRYPOINT ["java", "-jar", "app.jar"]
