@@ -9,6 +9,7 @@ import com.sagark.ecommerce.project.security.jwt.AuthEntryPointJwt;
 import com.sagark.ecommerce.project.security.jwt.AuthTokenFilter;
 import com.sagark.ecommerce.project.security.services.UserDetailsServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,6 +38,11 @@ import java.util.Set;
 @EnableWebSecurity
 //@EnableMethodSecurity
 public class WebSecurityConfig {
+
+    @Value("${frontend.url}")
+    private String frontendUrl;
+
+
     @Autowired
     UserDetailsServiceImpl userDetailsService;
     @Autowired
@@ -111,7 +117,7 @@ public class WebSecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
 
         configuration.setAllowedOrigins(
-                List.of("http://localhost:5173", "http://127.0.0.1:5500")
+                List.of(frontendUrl, "http://127.0.0.1:5500")
         );
 
         configuration.setAllowedMethods(
